@@ -59,7 +59,7 @@ Write ONLY the script text, nothing else. No stage directions, no quotes, just t
 
     let script;
     try {
-      script = await generateText(client, prompt, { maxTokens: 256 });
+      script = await generateText(client, prompt);
     } catch (error) {
       return NextResponse.json(
         {

@@ -2,6 +2,7 @@
 
 import { WizardStep } from '@/types';
 import { cn } from '@/lib/utils';
+import { motion } from 'framer-motion';
 
 interface StepperProps {
   steps: WizardStep[];
@@ -11,65 +12,53 @@ interface StepperProps {
 
 export function Stepper({ steps, currentStep, stepLabels }: StepperProps) {
   const currentIndex = steps.indexOf(currentStep);
+  const progress = ((currentIndex + 1) / steps.length) * 100;
 
   return (
-    <div className="w-full">
-      <div className="flex items-center justify-between">
-        {steps.map((step, index) => {
-          const isCompleted = index < currentIndex;
-          const isCurrent = index === currentIndex;
-          const isUpcoming = index > currentIndex;
-
-          return (
-            <div key={step} className="flex items-center flex-1">
-              <div className="flex flex-col items-center">
-                <div
-                  className={cn(
-                    'w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium transition-colors',
-                    isCompleted && 'bg-primary text-primary-foreground',
-                    isCurrent && 'bg-primary text-primary-foreground ring-4 ring-primary/20',
-                    isUpcoming && 'bg-muted text-muted-foreground'
-                  )}
-                >
-                  {isCompleted ? (
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M5 13l4 4L19 7"
-                      />
-                    </svg>
-                  ) : (
-                    index + 1
-                  )}
-                </div>
+    <div className="w-full space-y-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-muted-foreground uppercase tracking-widest mb-1">
+            Krok {currentIndex + 1} z {steps.length}
+          </p>
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">
+            {stepLabels[currentStep]}
+          </h2>
+        </div>
+        
+        {/* Desktop Step List */}
+        <div className="hidden md:flex items-center gap-4 text-sm font-medium">
+          {steps.map((step, index) => {
+            const isActive = index === currentIndex;
+            const isPast = index < currentIndex;
+            
+            return (
+              <div key={step} className="flex items-center gap-2">
                 <span
                   className={cn(
-                    'mt-2 text-xs font-medium hidden sm:block',
-                    isCurrent && 'text-primary',
-                    isUpcoming && 'text-muted-foreground'
+                    "transition-colors duration-300",
+                    isActive ? "text-white" : isPast ? "text-white/60" : "text-white/20"
                   )}
                 >
-                  {stepLabels[step]}
+                  {index + 1}. {stepLabels[step]}
                 </span>
+                {index < steps.length - 1 && (
+                  <span className="text-white/10">/</span>
+                )}
               </div>
-              {index < steps.length - 1 && (
-                <div
-                  className={cn(
-                    'flex-1 h-0.5 mx-2',
-                    index < currentIndex ? 'bg-primary' : 'bg-muted'
-                  )}
-                />
-              )}
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Progress Bar */}
+      <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden">
+        <motion.div
+          className="h-full bg-white"
+          initial={{ width: 0 }}
+          animate={{ width: `${progress}%` }}
+          transition={{ duration: 0.5, ease: "easeInOut" }}
+        />
       </div>
     </div>
   );

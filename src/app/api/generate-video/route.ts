@@ -7,6 +7,8 @@ interface GenerateVideoRequest {
   characterImagePath: string;
   script: string;
   duration?: '5' | '10';
+  aspectRatio?: '16:9' | '9:16' | '1:1';
+  prompt?: string;
   projectId: string;
   falApiKey: string;
 }
@@ -66,12 +68,12 @@ export async function POST(request: NextRequest) {
     // Generate video with audio using Kling
     let videoResult;
     try {
-      // Create prompt for video generation - character speaking the script
-      const videoPrompt = `A person speaks directly to the camera and says: "${body.script}"`;
+      // Use provided prompt or fallback to default
+      const videoPrompt = body.prompt || `A person speaks directly to the camera and says: "${body.script}"`;
 
       videoResult = await generateVideo(imageUrl, videoPrompt, {
         duration: body.duration || '5',
-        aspectRatio: '9:16',
+        aspectRatio: body.aspectRatio || '9:16',
         negativePrompt: 'blur, distort, low quality, watermark',
       });
     } catch (error) {

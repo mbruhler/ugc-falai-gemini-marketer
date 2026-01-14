@@ -6,18 +6,26 @@ import { useProject } from '@/hooks/useProject';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import { ImagePreview } from '@/components/shared/ImagePreview';
 import { getCharacter } from '@/lib/storage';
+import { WizardStep } from '@/types';
 
 interface ResultStepProps {
   onNewProject: () => void;
   onPrevious: () => void;
+  onGoToStep: (step: WizardStep) => void;
 }
 
 type GenerationStatus = 'idle' | 'generating-video' | 'complete' | 'error';
+type Duration = '5' | '10';
+type AspectRatio = '16:9' | '9:16' | '1:1';
 
-export function ResultStep({ onNewProject, onPrevious }: ResultStepProps) {
+export function ResultStep({ onNewProject, onPrevious, onGoToStep }: ResultStepProps) {
   const { getFalApiKey } = useApiKeys();
   const { project, updateStatus } = useProject();
 
@@ -26,17 +34,32 @@ export function ResultStep({ onNewProject, onPrevious }: ResultStepProps) {
   const [error, setError] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
 
-  // Auto-start generation if project is ready
+  // Configuration state
+  const [videoPrompt, setVideoPrompt] = useState('');
+  const [duration, setDuration] = useState<Duration>('5');
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
+  const [characterImage, setCharacterImage] = useState<string | null>(null);
+
+  // Initialize data
   useEffect(() => {
-    if (project?.status === 'script-ready' && status === 'idle') {
-      handleGenerate();
-    } else if (project?.videoPath) {
-      setVideoUrl(`/${project.videoPath}`);
+    // Load character image
+    const char = getCharacter();
+    if (char) {
+      setCharacterImage(char.imagePath ? `/api/${char.imagePath}` : null);
+    }
+
+    // Set default prompt based on script if not already set
+    if (!videoPrompt && project?.editedScript) {
+      setVideoPrompt(`A person speaks directly to the camera and says: "${project.editedScript}"`);
+    }
+
+    // Check existing video
+    if (project?.videoPath) {
+      setVideoUrl(`/api/${project.videoPath}`);
       setStatus('complete');
       setProgress(100);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project?.status]);
+  }, [project, videoPrompt]);
 
   const handleGenerate = async () => {
     if (!project) {
@@ -55,37 +78,38 @@ export function ResultStep({ onNewProject, onPrevious }: ResultStepProps) {
     setError(null);
 
     try {
-      // Generate video with audio in one step using Kling
-      const videoResponse = await fetch('/api/generate-video', {
+      const response = await fetch('/api/generate-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           characterImagePath: character.imagePath,
           script: project.editedScript,
+          prompt: videoPrompt,
+          duration,
+          aspectRatio,
           projectId: project.id,
           falApiKey: getFalApiKey(),
         }),
       });
 
-      const videoData = await videoResponse.json();
+      const videoData = await response.json();
 
-      if (!videoResponse.ok) {
+      if (!response.ok) {
         throw new Error(videoData.error || 'Video generation failed');
       }
 
       setProgress(100);
-      setVideoUrl(videoData.videoUrl);
+      setVideoUrl(`/api/${videoData.videoPath}`);
       updateStatus('video-ready', { videoPath: videoData.videoPath });
       setStatus('complete');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Nieznany blad');
+      setError(err instanceof Error ? err.message : 'Nieznany błąd');
       setStatus('error');
     }
   };
 
   const handleDownload = () => {
     if (!videoUrl) return;
-
     const link = document.createElement('a');
     link.href = videoUrl;
     link.download = `ugc-video-${project?.id || 'download'}.mp4`;
@@ -94,83 +118,161 @@ export function ResultStep({ onNewProject, onPrevious }: ResultStepProps) {
     document.body.removeChild(link);
   };
 
-  const getStatusText = () => {
-    switch (status) {
-      case 'generating-video':
-        return 'Generowanie wideo z audio...';
-      case 'complete':
-        return 'Wideo gotowe!';
-      case 'error':
-        return 'Wystapil blad';
-      default:
-        return 'Gotowy do generowania';
-    }
-  };
+  const isUploadError = error === 'Failed to upload character image';
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Generowanie wideo</CardTitle>
-        <CardDescription>
-          {getStatusText()}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Progress indicator */}
-        {status === 'generating-video' && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <LoadingSpinner size="sm" />
-              <span className="text-sm">Generowanie wideo z audio (moze potrwac kilka minut)...</span>
-            </div>
-            <Progress value={progress} />
+  if (status === 'complete' && videoUrl) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Twoje wideo jest gotowe!</CardTitle>
+          <CardDescription>Możesz je pobrać lub wygenerować nowe.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="max-w-sm mx-auto">
+            <VideoPlayer src={videoUrl} />
           </div>
-        )}
-
-        {/* Error message */}
-        {error && (
-          <div className="p-4 bg-red-50 rounded-lg space-y-2">
-            <p className="text-sm text-red-600">{error}</p>
-            <Button variant="outline" size="sm" onClick={handleGenerate}>
-              Sprobuj ponownie
-            </Button>
-          </div>
-        )}
-
-        {/* Video player */}
-        {videoUrl && status === 'complete' && (
-          <div className="space-y-4">
-            <div className="max-w-xs mx-auto">
-              <VideoPlayer src={videoUrl} />
-            </div>
-            <Button onClick={handleDownload} className="w-full">
+          <div className="flex gap-4">
+            <Button onClick={handleDownload} className="flex-1">
               Pobierz MP4
             </Button>
-          </div>
-        )}
-
-        {/* Idle state */}
-        {status === 'idle' && !error && (
-          <div className="text-center py-8">
-            <p className="text-muted-foreground mb-4">
-              Kliknij przycisk, aby wygenerowac wideo.
-            </p>
-            <Button onClick={handleGenerate}>
-              Generuj wideo
+            <Button variant="outline" onClick={() => setStatus('idle')}>
+              Generuj ponownie
             </Button>
           </div>
-        )}
+          <div className="flex justify-center pt-4 border-t">
+            <Button variant="ghost" onClick={onNewProject}>
+              Rozpocznij nowy projekt
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
-        <div className="flex gap-2 pt-4 border-t">
-          <Button variant="outline" onClick={onPrevious}>
+  return (
+    <Card className="w-full max-w-4xl mx-auto">
+      <CardHeader>
+        <CardTitle>Konfiguracja Wideo</CardTitle>
+        <CardDescription>
+          Zweryfikuj ustawienia przed wygenerowaniem wideo. To może potrwać kilka minut.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-8">
+        <div className="grid md:grid-cols-2 gap-8">
+          {/* Column 1: Context (Image & Script) */}
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <Label>Wybrana postać</Label>
+              <div className="w-32 h-56 relative rounded-lg overflow-hidden border bg-muted">
+                {characterImage ? (
+                  <ImagePreview src={characterImage} alt="Character" aspectRatio="9:16" />
+                ) : (
+                  <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
+                    Brak zdjęcia
+                  </div>
+                )}
+              </div>
+              <Button variant="link" size="sm" onClick={() => onGoToStep('character')} className="px-0">
+                Zmień postać
+              </Button>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Scenariusz (Audio)</Label>
+              <div className="p-3 bg-muted rounded-md text-sm italic border">
+                &quot;{project?.editedScript || 'Brak scenariusza'}&quot;
+              </div>
+              <Button variant="link" size="sm" onClick={() => onGoToStep('script')} className="px-0">
+                Edytuj scenariusz
+              </Button>
+            </div>
+          </div>
+
+          {/* Column 2: Settings Form */}
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <Label htmlFor="videoPrompt">Opis wideo (Prompt)</Label>
+              <Textarea
+                id="videoPrompt"
+                value={videoPrompt}
+                onChange={(e) => setVideoPrompt(e.target.value)}
+                placeholder="Opisz co postać ma robić..."
+                rows={5}
+                className="resize-none"
+              />
+              <p className="text-xs text-muted-foreground">
+                Instrukcje dla modelu wideo (np. mimika, ruchy). Domyślnie zawiera treść do wypowiedzenia.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Czas trwania</Label>
+                <Select value={duration} onValueChange={(v: Duration) => setDuration(v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="5">5 sekund</SelectItem>
+                    <SelectItem value="10">10 sekund</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Format</Label>
+                <Select value={aspectRatio} onValueChange={(v: AspectRatio) => setAspectRatio(v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="9:16">Pionowo (9:16)</SelectItem>
+                    <SelectItem value="16:9">Poziomo (16:9)</SelectItem>
+                    <SelectItem value="1:1">Kwadrat (1:1)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Error Handling */}
+            {error && (
+              <div className="p-3 bg-red-50 text-red-600 text-sm rounded-md border border-red-100">
+                <p className="font-medium">Błąd generowania</p>
+                <p>{error}</p>
+                {isUploadError && (
+                  <Button 
+                    variant="link" 
+                    className="h-auto p-0 text-red-700 underline mt-1"
+                    onClick={() => onGoToStep('character')}
+                  >
+                    Wróć do postaci aby naprawić zdjęcie
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* Action Button */}
+            <Button 
+              className="w-full" 
+              size="lg" 
+              onClick={handleGenerate} 
+              disabled={status === 'generating-video'}
+            >
+              {status === 'generating-video' ? (
+                <>
+                  <LoadingSpinner className="mr-2" />
+                  Generowanie... {progress}%
+                </>
+              ) : (
+                'Generuj Wideo'
+              )}
+            </Button>
+          </div>
+        </div>
+        
+        <div className="flex justify-start pt-6 border-t">
+          <Button variant="outline" onClick={onPrevious} disabled={status === 'generating-video'}>
             Wstecz
-          </Button>
-          <Button
-            onClick={onNewProject}
-            variant={status === 'complete' ? 'default' : 'outline'}
-            className="flex-1"
-          >
-            Nowy projekt
           </Button>
         </div>
       </CardContent>
