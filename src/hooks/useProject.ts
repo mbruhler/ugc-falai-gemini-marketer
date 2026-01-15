@@ -10,6 +10,7 @@ export interface CreateProjectData {
   characterId: string;
   userPrompt: string;
   generatedScript: string;
+  mediaAssets?: any[];
 }
 
 const DEFAULT_BRANDING_CONFIG: BrandingConfig = {
@@ -28,11 +29,12 @@ export function useProject() {
     setIsLoading(false);
   }, []);
 
-  const createProject = useCallback((data: CreateProjectData): Project => {
+  const createProject = useCallback((data: CreateProjectData & { mediaAssets?: any[] }): Project => {
     const newProject: Project = {
       id: generateId(),
       brandId: data.brandId,
       characterId: data.characterId,
+      mediaAssets: data.mediaAssets || [],
       userPrompt: data.userPrompt,
       generatedScript: data.generatedScript,
       editedScript: data.generatedScript,
@@ -44,6 +46,12 @@ export function useProject() {
     saveProject(newProject);
     setProjectState(newProject);
     return newProject;
+  }, []);
+
+  const updateProject = useCallback((updatedProject: Project): Project => {
+    saveProject(updatedProject);
+    setProjectState(updatedProject);
+    return updatedProject;
   }, []);
 
   const updateScript = useCallback((editedScript: string): Project | null => {
@@ -76,7 +84,7 @@ export function useProject() {
     return updatedProject;
   }, [project]);
 
-  const updateStatus = useCallback((status: ProjectStatus, paths?: { audioPath?: string; videoPath?: string }): Project | null => {
+  const updateStatus = useCallback((status: ProjectStatus, paths?: { audioPath?: string; videoPath?: string; wordTimestamps?: any[] }): Project | null => {
     if (!project) return null;
 
     const updatedProject: Project = {
@@ -84,6 +92,7 @@ export function useProject() {
       status,
       ...(paths?.audioPath && { audioPath: paths.audioPath }),
       ...(paths?.videoPath && { videoPath: paths.videoPath }),
+      ...(paths?.wordTimestamps && { wordTimestamps: paths.wordTimestamps }),
     };
 
     saveProject(updatedProject);
@@ -100,6 +109,7 @@ export function useProject() {
     project,
     isLoading,
     createProject,
+    updateProject,
     updateScript,
     updateBrandingConfig,
     updateStatus,

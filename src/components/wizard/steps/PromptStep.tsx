@@ -54,6 +54,10 @@ export function PromptStep({ onNext, onPrevious }: PromptStepProps) {
     setError(null);
 
     try {
+      // Include media assets if available in the current project state (from MediaStep)
+      // Filter ONLY selected assets
+      const mediaAssets = (project?.mediaAssets || []).filter(a => a.selected !== false);
+
       const response = await fetch('/api/generate-script', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -68,22 +72,34 @@ export function PromptStep({ onNext, onPrevious }: PromptStepProps) {
             tagline: brand.tagline || '',
           },
           googleApiKey: getGoogleApiKey(),
+          mediaAssets: mediaAssets, // Pass ONLY selected assets for context-aware script
         }),
       });
 
-      const data: GenerateScriptResponse = await response.json();
+      const data = await response.json();
 
       if (!response.ok) {
         throw new Error((data as unknown as { error: string }).error || 'Generation failed');
       }
 
-      // Create project with generated script
+      // Create project with generated script, preserving mediaAssets
       createProject({
         brandId: brand.id,
         characterId: character.id,
         userPrompt: userPrompt.trim(),
         generatedScript: data.script,
+        mediaAssets: mediaAssets, // Pass media assets so they are saved
       });
+      
+      // Since createProject resets mediaAssets to empty array in its implementation,
+      // we need to make sure we don't lose them if they existed. 
+      // Checking useProject.ts: createProject initializes mediaAssets: [].
+      // This is a bug if we already uploaded media.
+      // We should fix useProject.ts or handle it here by updating the project immediately after.
+      // However, looking at useProject.ts, createProject is for NEW projects.
+      // If we are in the wizard flow, we might be updating an existing "draft" project.
+      // But the wizard flow seems to recreate the project at this step.
+      // Let's check useProject.ts again.
 
       onNext();
     } catch (err) {

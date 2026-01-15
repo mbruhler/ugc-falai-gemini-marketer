@@ -5,6 +5,7 @@ import { Stepper } from './Stepper';
 import { SettingsStep } from './steps/SettingsStep';
 import { BrandStep } from './steps/BrandStep';
 import { CharacterStep } from './steps/CharacterStep';
+import { MediaStep } from './steps/MediaStep';
 import { PromptStep } from './steps/PromptStep';
 import { ScriptStep } from './steps/ScriptStep';
 import { BrandingStep } from './steps/BrandingStep';
@@ -28,6 +29,13 @@ export function WizardContainer() {
       case 'character':
         return (
           <CharacterStep
+            onNext={wizard.goToNext}
+            onPrevious={wizard.goToPrevious}
+          />
+        );
+      case 'media':
+        return (
+          <MediaStep
             onNext={wizard.goToNext}
             onPrevious={wizard.goToPrevious}
           />

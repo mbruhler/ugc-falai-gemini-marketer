@@ -15,12 +15,14 @@ export function SettingsStep({ onNext }: SettingsStepProps) {
   const { settings, isLoading, updateSettings } = useApiKeys();
   const [googleApiKey, setGoogleApiKey] = useState('');
   const [falApiKey, setFalApiKey] = useState('');
+  const [elevenLabsApiKey, setElevenLabsApiKey] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (settings) {
-      setGoogleApiKey(settings.googleApiKey);
-      setFalApiKey(settings.falApiKey);
+      setGoogleApiKey(settings.googleApiKey || '');
+      setFalApiKey(settings.falApiKey || '');
+      setElevenLabsApiKey(settings.elevenLabsApiKey || '');
     }
   }, [settings]);
 
@@ -34,10 +36,13 @@ export function SettingsStep({ onNext }: SettingsStepProps) {
       return;
     }
 
+    // ElevenLabs is optional but recommended
+    
     setError(null);
     updateSettings({
       googleApiKey: googleApiKey.trim(),
       falApiKey: falApiKey.trim(),
+      elevenLabsApiKey: elevenLabsApiKey.trim() || undefined,
     });
     onNext();
   };
@@ -103,6 +108,28 @@ export function SettingsStep({ onNext }: SettingsStepProps) {
               className="text-primary underline"
             >
               FAL AI
+            </a>
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="elevenLabsApiKey">ElevenLabs API Key (Opcjonalne)</Label>
+          <Input
+            id="elevenLabsApiKey"
+            type="password"
+            placeholder="sk_..."
+            value={elevenLabsApiKey}
+            onChange={(e) => setElevenLabsApiKey(e.target.value)}
+          />
+          <p className="text-sm text-muted-foreground">
+            Wymagany dla wysokiej jakości głosu. Pobierz z{' '}
+            <a
+              href="https://elevenlabs.io/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary underline"
+            >
+              ElevenLabs
             </a>
           </p>
         </div>

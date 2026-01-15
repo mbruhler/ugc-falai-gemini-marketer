@@ -9,11 +9,13 @@ import { Progress } from '@/components/ui/progress';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { ImagePreview } from '@/components/shared/ImagePreview';
 import { getCharacter } from '@/lib/storage';
 import { WizardStep } from '@/types';
+import { Sparkles } from 'lucide-react';
 
 interface ResultStepProps {
   onNewProject: () => void;
@@ -21,12 +23,12 @@ interface ResultStepProps {
   onGoToStep: (step: WizardStep) => void;
 }
 
-type GenerationStatus = 'idle' | 'generating-video' | 'complete' | 'error';
+type GenerationStatus = 'idle' | 'generating-video' | 'generating-montage' | 'complete' | 'error';
 type Duration = '5' | '10';
 type AspectRatio = '16:9' | '9:16' | '1:1';
 
 export function ResultStep({ onNewProject, onPrevious, onGoToStep }: ResultStepProps) {
-  const { getFalApiKey } = useApiKeys();
+  const { getFalApiKey, getGoogleApiKey } = useApiKeys();
   const { project, updateStatus } = useProject();
 
   const [status, setStatus] = useState<GenerationStatus>('idle');
@@ -39,6 +41,9 @@ export function ResultStep({ onNewProject, onPrevious, onGoToStep }: ResultStepP
   const [duration, setDuration] = useState<Duration>('5');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
   const [characterImage, setCharacterImage] = useState<string | null>(null);
+  
+  // Montage Mode
+  const [isMontageMode, setIsMontageMode] = useState(false);
 
   // Initialize data
   useEffect(() => {
@@ -59,6 +64,11 @@ export function ResultStep({ onNewProject, onPrevious, onGoToStep }: ResultStepP
       setStatus('complete');
       setProgress(100);
     }
+    
+    // Auto-enable montage mode if we have assets
+    if (project?.mediaAssets && project.mediaAssets.length > 0) {
+      setIsMontageMode(true);
+    }
   }, [project, videoPrompt]);
 
   const handleGenerate = async () => {
@@ -73,23 +83,45 @@ export function ResultStep({ onNewProject, onPrevious, onGoToStep }: ResultStepP
       return;
     }
 
-    setStatus('generating-video');
-    setProgress(20);
+    if (isMontageMode && !project.audioPath) {
+      setError('Tryb montażu wymaga wygenerowanego Audio (Wróć do kroku Scenariusz)');
+      return;
+    }
+
+    setStatus(isMontageMode ? 'generating-montage' : 'generating-video');
+    setProgress(10);
     setError(null);
 
     try {
-      const response = await fetch('/api/generate-video', {
+      let endpoint = '/api/generate-video';
+      let body: any = {
+        characterImagePath: character.imagePath,
+        script: project.editedScript,
+        prompt: videoPrompt,
+        duration,
+        aspectRatio,
+        projectId: project.id,
+        falApiKey: getFalApiKey(),
+      };
+
+      if (isMontageMode) {
+        endpoint = '/api/render-montage';
+        
+        // Filter only selected assets for the montage render
+        const selectedAssets = (project.mediaAssets || []).filter(a => a.selected !== false);
+        
+        body = {
+          ...body,
+          audioPath: project.audioPath,
+          mediaAssets: selectedAssets,
+          googleApiKey: getGoogleApiKey(),
+        };
+      }
+
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          characterImagePath: character.imagePath,
-          script: project.editedScript,
-          prompt: videoPrompt,
-          duration,
-          aspectRatio,
-          projectId: project.id,
-          falApiKey: getFalApiKey(),
-        }),
+        body: JSON.stringify(body),
       });
 
       const videoData = await response.json();
@@ -152,10 +184,23 @@ export function ResultStep({ onNewProject, onPrevious, onGoToStep }: ResultStepP
   return (
     <Card className="w-full max-w-4xl mx-auto">
       <CardHeader>
-        <CardTitle>Konfiguracja Wideo</CardTitle>
-        <CardDescription>
-          Zweryfikuj ustawienia przed wygenerowaniem wideo. To może potrwać kilka minut.
-        </CardDescription>
+        <div className="flex justify-between items-center">
+          <div>
+            <CardTitle>Konfiguracja Wideo</CardTitle>
+            <CardDescription>
+              Zweryfikuj ustawienia przed wygenerowaniem wideo.
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <Label htmlFor="mode-toggle" className="text-sm cursor-pointer">Tryb Montażu (B-Roll)</Label>
+            <Switch 
+              id="mode-toggle" 
+              checked={isMontageMode} 
+              onCheckedChange={setIsMontageMode}
+              disabled={status !== 'idle' || !project?.mediaAssets?.length}
+            />
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="space-y-8">
         <div className="grid md:grid-cols-2 gap-8">
@@ -179,44 +224,72 @@ export function ResultStep({ onNewProject, onPrevious, onGoToStep }: ResultStepP
 
             <div className="space-y-2">
               <Label>Scenariusz (Audio)</Label>
-              <div className="p-3 bg-muted rounded-md text-sm italic border">
+              <div className="p-3 bg-muted rounded-md text-sm italic border max-h-40 overflow-y-auto">
                 &quot;{project?.editedScript || 'Brak scenariusza'}&quot;
               </div>
+              <div className="flex gap-2 text-xs text-muted-foreground">
+                <span>Audio: {project?.audioPath ? '✅ Gotowe' : '❌ Brak'}</span>
+                <span>B-Roll: {project?.mediaAssets?.length || 0} klipów</span>
+              </div>
               <Button variant="link" size="sm" onClick={() => onGoToStep('script')} className="px-0">
-                Edytuj scenariusz
+                Edytuj scenariusz / Generuj Audio
               </Button>
             </div>
           </div>
 
           {/* Column 2: Settings Form */}
           <div className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="videoPrompt">Opis wideo (Prompt)</Label>
-              <Textarea
-                id="videoPrompt"
-                value={videoPrompt}
-                onChange={(e) => setVideoPrompt(e.target.value)}
-                placeholder="Opisz co postać ma robić..."
-                rows={5}
-                className="resize-none"
-              />
-              <p className="text-xs text-muted-foreground">
-                Instrukcje dla modelu wideo (np. mimika, ruchy). Domyślnie zawiera treść do wypowiedzenia.
-              </p>
-            </div>
+            
+            {isMontageMode ? (
+              <div className="p-4 border border-indigo-200 bg-indigo-50 rounded-lg space-y-3">
+                <div className="flex items-center gap-2 text-indigo-700 font-medium">
+                  <Sparkles className="w-4 h-4" />
+                  Tryb Reżysera AI
+                </div>
+                <p className="text-sm text-indigo-600">
+                  AI automatycznie zmontuje Twoje klipy B-roll z wygenerowaną postacią, dopasowując je do rytmu nagranego audio.
+                </p>
+                <ul className="text-xs text-indigo-600 list-disc list-inside">
+                  <li>Automatyczne cięcia</li>
+                  <li>Synchronizacja z głosem</li>
+                  <li>Miksowanie A-roll i B-roll</li>
+                </ul>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label htmlFor="videoPrompt">Opis wideo (Prompt)</Label>
+                <Textarea
+                  id="videoPrompt"
+                  value={videoPrompt}
+                  onChange={(e) => setVideoPrompt(e.target.value)}
+                  placeholder="Opisz co postać ma robić..."
+                  rows={5}
+                  className="resize-none"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Instrukcje dla modelu wideo (np. mimika, ruchy). Domyślnie zawiera treść do wypowiedzenia.
+                </p>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Czas trwania</Label>
-                <Select value={duration} onValueChange={(v: Duration) => setDuration(v)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="5">5 sekund</SelectItem>
-                    <SelectItem value="10">10 sekund</SelectItem>
-                  </SelectContent>
-                </Select>
+                {isMontageMode ? (
+                   <div className="h-10 px-3 py-2 border rounded-md bg-muted text-sm flex items-center">
+                     Auto (długość audio)
+                   </div>
+                ) : (
+                  <Select value={duration} onValueChange={(v: Duration) => setDuration(v)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="5">5 sekund</SelectItem>
+                      <SelectItem value="10">10 sekund</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -256,22 +329,22 @@ export function ResultStep({ onNewProject, onPrevious, onGoToStep }: ResultStepP
               className="w-full" 
               size="lg" 
               onClick={handleGenerate} 
-              disabled={status === 'generating-video'}
+              disabled={status.startsWith('generating')}
             >
-              {status === 'generating-video' ? (
+              {status.startsWith('generating') ? (
                 <>
                   <LoadingSpinner className="mr-2" />
-                  Generowanie... {progress}%
+                  {status === 'generating-montage' ? 'Reżyserowanie i Montaż...' : 'Generowanie...'} {progress}%
                 </>
               ) : (
-                'Generuj Wideo'
+                isMontageMode ? 'Generuj Montaż AI' : 'Generuj Proste Wideo'
               )}
             </Button>
           </div>
         </div>
         
         <div className="flex justify-start pt-6 border-t">
-          <Button variant="outline" onClick={onPrevious} disabled={status === 'generating-video'}>
+          <Button variant="outline" onClick={onPrevious} disabled={status.startsWith('generating')}>
             Wstecz
           </Button>
         </div>

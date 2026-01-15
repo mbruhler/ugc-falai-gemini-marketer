@@ -2,6 +2,7 @@
 export interface Settings {
   googleApiKey: string;
   falApiKey: string;
+  elevenLabsApiKey?: string;
 }
 
 // Brand tone options
@@ -39,6 +40,19 @@ export interface Character {
   createdAt: number;
 }
 
+// Media Asset - Uploaded B-Roll
+export interface MediaAsset {
+  id: string;
+  filename: string;
+  path: string;
+  mimeType: string;
+  duration?: number;
+  description?: string; // AI Generated description of content
+  tags?: string[];
+  createdAt: number;
+  selected?: boolean; // Whether the asset is selected for the current project
+}
+
 // Logo position options
 export type LogoPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
@@ -51,16 +65,19 @@ export interface BrandingConfig {
 }
 
 // Project status
-export type ProjectStatus = 'draft' | 'script-ready' | 'video-ready';
+export type ProjectStatus = 'draft' | 'media-ready' | 'script-ready' | 'audio-ready' | 'video-ready';
 
 // Project - Video project
 export interface Project {
   id: string;
   brandId: string;
   characterId: string;
+  mediaAssets: MediaAsset[];
   userPrompt: string;
   generatedScript: string;
   editedScript: string;
+  audioPath?: string; // Path to generated master audio
+  wordTimestamps?: any[]; // For sync
   videoPath?: string;
   brandingConfig: BrandingConfig;
   status: ProjectStatus;
@@ -72,6 +89,7 @@ export type WizardStep =
   | 'settings'
   | 'brand'
   | 'character'
+  | 'media' // New step
   | 'prompt'
   | 'script'
   | 'branding'

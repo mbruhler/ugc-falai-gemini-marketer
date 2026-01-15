@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     `;
 
     const enhancedPrompt = await generateText(client, systemPrompt, {
-      model: 'gemini-3-flash-preview', // Use the fast text model for this logic
+      model: 'gemini-3-pro-preview', // Use the powerful model for creative prompt engineering
     });
 
     return NextResponse.json({

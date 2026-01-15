@@ -31,6 +31,10 @@ export function useApiKeys() {
     return settings?.falApiKey || '';
   }, [settings]);
 
+  const getElevenLabsApiKey = useCallback(() => {
+    return settings?.elevenLabsApiKey || '';
+  }, [settings]);
+
   return {
     settings,
     isLoading,
@@ -38,5 +42,6 @@ export function useApiKeys() {
     hasValidKeys,
     getGoogleApiKey,
     getFalApiKey,
+    getElevenLabsApiKey,
   };
 }
